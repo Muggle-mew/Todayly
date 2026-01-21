@@ -340,14 +340,14 @@ function App() {
 
       {/* === DASHBOARD VIEW === */}
       {activeView === 'dashboard' && (
-        <div className="relative z-10 p-6 md:p-10">
+        <div className="relative z-10 p-4 md:p-10 pb-24 md:pb-10">
           {/* Header */}
-          <header className="mb-10 flex items-end justify-between max-w-5xl mx-auto animate-fade-in-down">
+          <header className="mb-6 md:mb-10 flex items-end justify-between max-w-5xl mx-auto animate-fade-in-down">
             <div>
-              <p className="text-zinc-400 text-sm font-medium uppercase tracking-widest mb-1">{today}</p>
-              <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-white">Добрый вечер,<br/><span className="text-blue-500">Алекс</span></h1>
+              <p className="text-zinc-400 text-xs md:text-sm font-medium uppercase tracking-widest mb-1">{today}</p>
+              <h1 className="text-3xl md:text-5xl font-bold tracking-tight text-white">Добрый вечер,<br/><span className="text-blue-500">Алекс</span></h1>
             </div>
-            <button className="w-12 h-12 rounded-full overflow-hidden border-2 border-zinc-700 hover:border-blue-500 transition-all duration-300 shadow-lg shadow-blue-500/10">
+            <button className="w-10 h-10 md:w-12 md:h-12 rounded-full overflow-hidden border-2 border-zinc-700 hover:border-blue-500 transition-all duration-300 shadow-lg shadow-blue-500/10">
               <img 
                 src="https://api.dicebear.com/7.x/avataaars/svg?seed=Alex&backgroundColor=b6e3f4" 
                 alt="Avatar" 
@@ -357,86 +357,85 @@ function App() {
           </header>
 
           {/* Main Grid */}
-          <main className="grid grid-cols-1 md:grid-cols-12 gap-6 max-w-5xl mx-auto">
+          <main className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 max-w-5xl mx-auto">
             
             {/* FOCUS TILE */}
             <div 
               onClick={() => openModal('goal')}
-              className="cursor-pointer col-span-1 md:col-span-12 bg-gradient-to-br from-indigo-600 to-violet-700 text-white p-8 rounded-[2rem] shadow-2xl relative overflow-hidden group hover:scale-[1.01] transition-all duration-300 ring-1 ring-white/10"
+              className="cursor-pointer col-span-1 md:col-span-12 bg-gradient-to-br from-indigo-600 to-violet-700 text-white p-6 md:p-8 rounded-3xl md:rounded-[2rem] shadow-2xl relative overflow-hidden group hover:scale-[1.01] transition-all duration-300 ring-1 ring-white/10"
             >
               <div className="relative z-10">
-                  <div className="flex items-center gap-2 mb-6 opacity-90">
-                    <Flame className="w-5 h-5 text-yellow-300 fill-yellow-300 animate-pulse" />
-                    <span className="text-xs font-bold uppercase tracking-widest text-indigo-100">Главная цель</span>
+                  <div className="flex items-center gap-2 mb-4 md:mb-6 opacity-90">
+                    <Flame className="w-4 h-4 md:w-5 md:h-5 text-yellow-300 fill-yellow-300 animate-pulse" />
+                    <span className="text-[10px] md:text-xs font-bold uppercase tracking-widest text-indigo-100">Главная цель</span>
                   </div>
                   
                   {mainGoals.length > 0 ? (
-                      <div className="flex flex-col gap-4">
+                      <div className="flex flex-col gap-3 md:gap-4">
                           {mainGoals.map((goal, idx) => (
-                             <div key={goal.id} className="flex items-center justify-between gap-4 border-b border-white/10 pb-4 last:border-0 last:pb-0">
-                                <div className="flex items-center gap-4">
-                                    <span className="text-indigo-200 font-bold opacity-50">0{idx + 1}</span>
-                                    <h2 className={`text-2xl md:text-3xl font-bold leading-tight drop-shadow-md transition-all ${goal.completed ? 'opacity-50 line-through decoration-2 decoration-white/30' : ''}`}>
+                             <div key={goal.id} className="flex items-center justify-between gap-3 md:gap-4 border-b border-white/10 pb-3 md:pb-4 last:border-0 last:pb-0">
+                                <div className="flex items-center gap-3 md:gap-4">
+                                    <span className="text-indigo-200 font-bold opacity-50 text-sm md:text-base">0{idx + 1}</span>
+                                    <h2 className={`text-lg md:text-3xl font-bold leading-tight drop-shadow-md transition-all ${goal.completed ? 'opacity-50 line-through decoration-2 decoration-white/30' : ''}`}>
                                         {goal.title}
                                     </h2>
                                 </div>
                                 <button 
                                   onClick={(e) => { e.stopPropagation(); toggleMainGoal(goal.id); }}
-                                  className={`shrink-0 w-10 h-10 rounded-full flex items-center justify-center border transition-all ${
+                                  className={`shrink-0 w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center border transition-all ${
                                     goal.completed 
                                       ? 'bg-white text-indigo-600 border-white' 
                                       : 'bg-white/10 border-white/30 text-white hover:bg-white hover:text-indigo-600'
                                   }`}
-                                  title={goal.completed ? "Вернуть" : "Выполнить"}
                                 >
-                                  <CheckCircle2 className="w-5 h-5" />
+                                  <CheckCircle2 className="w-4 h-4 md:w-5 md:h-5" />
                                 </button>
                              </div>
                           ))}
                       </div>
                   ) : (
-                      <h2 className="text-3xl md:text-4xl font-bold leading-tight text-white/50">Добавьте цель...</h2>
+                      <h2 className="text-2xl md:text-4xl font-bold leading-tight text-white/50">Добавьте цель...</h2>
                   )}
               </div>
               <div className="absolute -right-20 -top-40 w-96 h-96 bg-purple-500 rounded-full blur-[100px] opacity-40 group-hover:opacity-60 transition-opacity duration-700" />
             </div>
 
             {/* TASKS TILE */}
-            <div className="col-span-1 md:col-span-7 bg-[#5b5b61] hover:bg-[#6b6b71] p-8 rounded-[2rem] border border-white/5 shadow-xl transition-all duration-300">
-              <div className="flex items-center justify-between mb-8">
-                <h3 className="text-2xl font-bold text-white flex items-center gap-3">
+            <div className="col-span-1 md:col-span-7 bg-[#5b5b61] hover:bg-[#6b6b71] p-6 md:p-8 rounded-3xl md:rounded-[2rem] border border-white/5 shadow-xl transition-all duration-300">
+              <div className="flex items-center justify-between mb-6 md:mb-8">
+                <h3 className="text-xl md:text-2xl font-bold text-white flex items-center gap-3">
                   Задачи
-                  <span className="text-sm font-normal text-white/70 bg-white/10 px-3 py-1 rounded-full border border-white/5">{tasks.filter(t => !t.completed).length}</span>
+                  <span className="text-xs md:text-sm font-normal text-white/70 bg-white/10 px-2 md:px-3 py-0.5 md:py-1 rounded-full border border-white/5">{tasks.filter(t => !t.completed).length}</span>
                 </h3>
                 <button 
                   onClick={() => openModal('task')}
-                  className="bg-blue-600 text-white w-10 h-10 rounded-full flex items-center justify-center hover:bg-blue-500 transition-all active:scale-90 shadow-lg shadow-blue-500/30"
+                  className="bg-blue-600 text-white w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center hover:bg-blue-500 transition-all active:scale-90 shadow-lg shadow-blue-500/30"
                 >
-                  <Plus className="w-6 h-6" />
+                  <Plus className="w-5 h-5 md:w-6 md:h-6" />
                 </button>
               </div>
               
-              <div className="space-y-4">
+              <div className="space-y-3 md:space-y-4">
                 {tasks.map(task => (
                   <div 
                     key={task.id}
                     onClick={() => openTaskDetail(task)}
-                    className={`group flex items-center gap-4 p-4 rounded-2xl cursor-pointer transition-all duration-200 border border-transparent hover:border-white/10 hover:bg-white/5 ${task.completed ? 'opacity-40' : ''}`}
+                    className={`group flex items-center gap-3 md:gap-4 p-3 md:p-4 rounded-xl md:rounded-2xl cursor-pointer transition-all duration-200 border border-transparent hover:border-white/10 hover:bg-white/5 ${task.completed ? 'opacity-40' : ''}`}
                   >
                     <div 
                         onClick={(e) => toggleTask(e, task.id)}
-                        className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${task.completed ? 'bg-blue-500 border-blue-500' : 'border-zinc-300 group-hover:border-blue-500'}`}
+                        className={`w-5 h-5 md:w-6 md:h-6 rounded-full border-2 flex items-center justify-center transition-all ${task.completed ? 'bg-blue-500 border-blue-500' : 'border-zinc-300 group-hover:border-blue-500'}`}
                     >
-                      {task.completed && <CheckCircle2 className="w-4 h-4 text-white" />}
+                      {task.completed && <CheckCircle2 className="w-3 h-3 md:w-4 md:h-4 text-white" />}
                     </div>
-                    <span className={`text-lg flex-1 ${task.completed ? 'line-through text-zinc-300' : 'text-white font-medium'}`}>
+                    <span className={`text-base md:text-lg flex-1 ${task.completed ? 'line-through text-zinc-300' : 'text-white font-medium'}`}>
                       {task.title}
                     </span>
                     <button 
                       onClick={(e) => deleteTask(e, task.id)}
-                      className="opacity-0 group-hover:opacity-100 p-2 text-zinc-400 hover:text-red-400 transition-all"
+                      className="opacity-100 md:opacity-0 md:group-hover:opacity-100 p-2 text-zinc-400 hover:text-red-400 transition-all"
                     >
-                      <Trash2 className="w-5 h-5" />
+                      <Trash2 className="w-4 h-4 md:w-5 md:h-5" />
                     </button>
                   </div>
                 ))}
@@ -444,17 +443,17 @@ function App() {
             </div>
 
             {/* RIGHT COLUMN */}
-            <div className="col-span-1 md:col-span-5 flex flex-col gap-6">
+            <div className="col-span-1 md:col-span-5 flex flex-col gap-4 md:gap-6">
               
               {/* HABITS TILE */}
-              <div className="bg-[#5b5b61] hover:bg-[#6b6b71] p-8 rounded-[2rem] border border-white/5 shadow-xl flex-1 transition-all duration-300">
-                <div className="flex items-center justify-between mb-6">
-                  <h3 className="text-xl font-bold text-white">Привычки</h3>
+              <div className="bg-[#5b5b61] hover:bg-[#6b6b71] p-6 md:p-8 rounded-3xl md:rounded-[2rem] border border-white/5 shadow-xl flex-1 transition-all duration-300">
+                <div className="flex items-center justify-between mb-4 md:mb-6">
+                  <h3 className="text-lg md:text-xl font-bold text-white">Привычки</h3>
                   <button 
                     onClick={() => openModal('habit')}
-                    className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white hover:bg-white/20 transition-all"
+                    className="w-7 h-7 md:w-8 md:h-8 rounded-full bg-white/10 flex items-center justify-center text-white hover:bg-white/20 transition-all"
                   >
-                    <Plus className="w-5 h-5" />
+                    <Plus className="w-4 h-4 md:w-5 md:h-5" />
                   </button>
                 </div>
                 <div className="space-y-5">
