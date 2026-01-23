@@ -172,10 +172,13 @@ function App() {
 
   const updateTask = async () => {
     if (!selectedTask) return;
-    const { error } = await supabase.from('tasks').update({ title: newItemTitle, description: newItemDescription }).eq('id', selectedTask.id);
-    if (!error) {
+    try {
+        const { error } = await supabase.from('tasks').update({ title: newItemTitle, description: newItemDescription }).eq('id', selectedTask.id);
+        if (error) throw error;
         setTasks(tasks.map(t => t.id === selectedTask.id ? { ...t, title: newItemTitle, description: newItemDescription } : t));
         setIsModalOpen(false);
+    } catch (e: any) {
+        alert('Ошибка при обновлении задачи: ' + e.message);
     }
   };
 
@@ -276,52 +279,65 @@ function App() {
     e?.preventDefault();
     if (!newItemTitle.trim() && modalType !== 'task-detail') return;
     
-    if (modalType === 'task-detail') {
-        updateTask();
+    if (!session?.user?.id) {
+        alert('Ошибка: Нет сессии. Попробуйте перезагрузить страницу.');
         return;
     }
 
-    if (modalType === 'task') {
-      const newTask = {
-        title: newItemTitle,
-        description: newItemDescription,
-        completed: false,
-        user_id: session.user.id
-      };
-      const { data, error } = await supabase.from('tasks').insert([newTask]).select();
-      if (!error && data) setTasks([data[0], ...tasks]);
+    try {
+        if (modalType === 'task-detail') {
+            updateTask();
+            return;
+        }
 
-    } else if (modalType === 'habit') {
-      const newHabit = {
-        title: newItemTitle,
-        streak: 0,
-        history: [],
-        user_id: session.user.id
-      };
-      const { data, error } = await supabase.from('habits').insert([newHabit]).select();
-      if (!error && data) setHabits([...habits, data[0]]);
+        if (modalType === 'task') {
+          const newTask = {
+            title: newItemTitle,
+            description: newItemDescription,
+            completed: false,
+            user_id: session.user.id
+          };
+          const { data, error } = await supabase.from('tasks').insert([newTask]).select();
+          if (error) throw error;
+          if (data) setTasks([data[0], ...tasks]);
 
-    } else if (modalType === 'goal') {
-       // Handled in view
-    } else if (modalType === 'event') {
-      const newEvent = {
-        title: newItemTitle,
-        date: selectedDateForModal,
-        time: newItemTime || '00:00',
-        duration: newItemDuration,
-        type: 'work',
-        user_id: session.user.id
-      };
-      const { data, error } = await supabase.from('events').insert([newEvent]).select();
-      if (!error && data) {
-          setEvents([...events, data[0]].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)));
-      }
+        } else if (modalType === 'habit') {
+          const newHabit = {
+            title: newItemTitle,
+            streak: 0,
+            history: [],
+            user_id: session.user.id
+          };
+          const { data, error } = await supabase.from('habits').insert([newHabit]).select();
+          if (error) throw error;
+          if (data) setHabits([...habits, data[0]]);
+
+        } else if (modalType === 'goal') {
+           // Handled in view
+        } else if (modalType === 'event') {
+          const newEvent = {
+            title: newItemTitle,
+            date: selectedDateForModal,
+            time: newItemTime || '00:00',
+            duration: newItemDuration,
+            type: 'work',
+            user_id: session.user.id
+          };
+          const { data, error } = await supabase.from('events').insert([newEvent]).select();
+          if (error) throw error;
+          if (data) {
+              setEvents([...events, data[0]].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)));
+          }
+        }
+        
+        setNewItemTitle('');
+        setNewItemDescription('');
+        setNewItemTime('');
+        setIsModalOpen(false);
+    } catch (e: any) {
+        console.error('Add item error:', e);
+        alert('Ошибка при создании: ' + e.message);
     }
-    
-    setNewItemTitle('');
-    setNewItemDescription('');
-    setNewItemTime('');
-    setIsModalOpen(false);
   };
 
   const today = format(new Date(), 'd MMMM, EEEE', { locale: ru });
@@ -537,7 +553,7 @@ function App() {
               
               {/* DEBUG INFO FOR SYNC ISSUES */}
               <div className="mt-2 p-2 bg-red-500/10 border border-red-500/20 rounded text-[10px] text-zinc-400 font-mono">
-                  <p>Ver: {new Date().toLocaleTimeString()}</p>
+                  <p>Ver: 2.1 (Debug) {new Date().toLocaleTimeString()}</p>
                   <p>Supabase Email: {session?.user?.email}</p>
                   <p>Telegram ID (Auth): {session?.user?.user_metadata?.telegram_id || 'Нет'}</p>
                   <p>WebApp User: {telegramUser ? telegramUser.id : 'Не определен'}</p>
