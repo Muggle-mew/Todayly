@@ -87,15 +87,15 @@ function App() {
     // 2. Проверка текущей сессии
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
-      if (session) fetchData();
+      if (session?.user) fetchData(session.user.id);
     });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
-      if (session) {
-        fetchData();
+      if (session?.user) {
+        fetchData(session.user.id);
       } else {
         setTasks([]);
         setHabits([]);
@@ -127,19 +127,20 @@ function App() {
       setIsLoginLoading(false);
   };
 
-  const fetchData = async () => {
-    if (!session?.user?.id) return;
+  const fetchData = async (userId?: string) => {
+    const targetId = userId || session?.user?.id;
+    if (!targetId) return;
     
-    const { data: tasksData } = await supabase.from('tasks').select('*').eq('user_id', session.user.id).order('id', { ascending: false });
+    const { data: tasksData } = await supabase.from('tasks').select('*').eq('user_id', targetId).order('id', { ascending: false });
     if (tasksData) setTasks(tasksData);
 
-    const { data: habitsData } = await supabase.from('habits').select('*').eq('user_id', session.user.id).order('id');
+    const { data: habitsData } = await supabase.from('habits').select('*').eq('user_id', targetId).order('id');
     if (habitsData) setHabits(habitsData);
 
-    const { data: eventsData } = await supabase.from('events').select('*').eq('user_id', session.user.id).order('date').order('time');
+    const { data: eventsData } = await supabase.from('events').select('*').eq('user_id', targetId).order('date').order('time');
     if (eventsData) setEvents(eventsData);
     
-    const { data: goalsData } = await supabase.from('main_goals').select('*').eq('user_id', session.user.id).order('id');
+    const { data: goalsData } = await supabase.from('main_goals').select('*').eq('user_id', targetId).order('id');
     if (goalsData) setMainGoals(goalsData);
   };
 
