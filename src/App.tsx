@@ -1,25 +1,26 @@
 import React, { useState, useEffect } from 'react';
-import { CheckCircle2, Plus, Calendar as CalendarIcon, Flame, Trash2, X, ArrowLeft } from 'lucide-react';
+import { CheckCircle2, Plus, Calendar as CalendarIcon, Flame, Trash2, X, ArrowLeft, LogOut } from 'lucide-react';
 import { format, startOfWeek, endOfWeek, eachDayOfInterval, isSameDay, parseISO } from 'date-fns';
 import { ru } from 'date-fns/locale';
+import { supabase } from './supabase';
 
 // Типы
 interface Task {
-  id: string;
+  id: number;
   title: string;
   description: string;
   completed: boolean;
 }
 
 interface Habit {
-  id: string;
+  id: number;
   title: string;
   streak: number;
   history: string[];
 }
 
 interface Event {
-  id: string;
+  id: number;
   title: string;
   date: string;
   time: string;
@@ -28,7 +29,7 @@ interface Event {
 }
 
 interface MainGoal {
-  id: string;
+  id: number;
   title: string;
   notes: string;
   completed: boolean;
@@ -39,81 +40,126 @@ function App() {
   const [selectedDateForModal, setSelectedDateForModal] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
 
-  // Init State from LocalStorage
-  const [mainGoals, setMainGoals] = useState<MainGoal[]>(() => {
-    const saved = localStorage.getItem('mainGoals');
-    return saved ? JSON.parse(saved) : [{ id: '1', title: 'Доделать презентацию для инвестора', notes: '', completed: false }];
-  });
+  // State
+  const [session, setSession] = useState<any>(null);
+  const [mainGoals, setMainGoals] = useState<MainGoal[]>([]);
+  const [events, setEvents] = useState<Event[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [habits, setHabits] = useState<Habit[]>([]);
+  const [telegramUser, setTelegramUser] = useState<any>(null);
 
-  const [events, setEvents] = useState<Event[]>(() => {
-    const saved = localStorage.getItem('events');
-    const parsed = saved ? JSON.parse(saved) : [
-      { id: '1', title: 'Созвон с командой', date: format(new Date(), 'yyyy-MM-dd'), time: '14:00', duration: 60, type: 'work' }
-    ];
-    // Migration for existing data
-    return parsed.map((e: any) => ({
-        ...e,
-        duration: e.duration || 30
-    }));
-  });
-
-  const [tasks, setTasks] = useState<Task[]>(() => {
-    const saved = localStorage.getItem('tasks');
-    const parsed = saved ? JSON.parse(saved) : [
-      { id: '1', title: 'Отправить оффер клиенту', description: 'Не забыть прикрепить КП', completed: false },
-      { id: '2', title: 'Купить корм коту', description: '', completed: false },
-      { id: '3', title: 'Позвонить маме', description: '', completed: true },
-    ];
-    // Migration
-    return parsed.map((t: any) => ({
-        ...t,
-        description: t.description || ''
-    }));
-  });
-
-  const [habits, setHabits] = useState<Habit[]>(() => {
-    const saved = localStorage.getItem('habits');
-    const parsed = saved ? JSON.parse(saved) : [
-      { id: '1', title: '💧 Вода 2л', streak: 12, history: [] },
-      { id: '2', title: '📖 Чтение 30 мин', streak: 5, history: [] },
-    ];
-    // Migration
-    return parsed.map((h: any) => ({
-        ...h,
-        history: h.history || [],
-        // If converting from old format where completedToday existed
-        completedToday: undefined 
-    }));
-  });
-
-  // Save to LocalStorage
+  // Auth & Data Fetching
   useEffect(() => {
-    localStorage.setItem('mainGoals', JSON.stringify(mainGoals));
-  }, [mainGoals]);
+    // 1. Попытка автоматического входа через Telegram
+    const initTelegramAuth = async () => {
+        const tg = (window as any).Telegram?.WebApp;
+        if (tg?.initDataUnsafe?.user) {
+            const user = tg.initDataUnsafe.user;
+            setTelegramUser(user);
+            const email = `tg_${user.id}@todayly.app`;
+            const password = `tg_pass_${user.id}_secret_key`;
 
-  useEffect(() => {
-    localStorage.setItem('events', JSON.stringify(events));
-  }, [events]);
+            // Пробуем войти
+            const { data, error } = await supabase.auth.signInWithPassword({
+                email,
+                password
+            });
 
-  useEffect(() => {
-    localStorage.setItem('tasks', JSON.stringify(tasks));
-  }, [tasks]);
+            // Если не вышло (пользователь новый) — регистрируем
+            if (error) {
+                await supabase.auth.signUp({
+                    email,
+                    password,
+                    options: {
+                        data: {
+                            full_name: `${user.first_name} ${user.last_name || ''}`.trim(),
+                            avatar_url: user.photo_url,
+                            telegram_id: user.id
+                        }
+                    }
+                });
+            }
+        }
+    };
 
-  useEffect(() => {
-    localStorage.setItem('habits', JSON.stringify(habits));
-  }, [habits]);
+    initTelegramAuth();
+
+    // 2. Проверка текущей сессии
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
+      if (session) fetchData();
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSession(session);
+      if (session) {
+        fetchData();
+      } else {
+        setTasks([]);
+        setHabits([]);
+        setEvents([]);
+        setMainGoals([]);
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [isLoginLoading, setIsLoginLoading] = useState(false);
+
+  const handleEmailLogin = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setIsLoginLoading(true);
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) {
+          // Fallback registration for testing
+          const { error: signUpError } = await supabase.auth.signUp({ 
+              email, 
+              password,
+              options: { data: { full_name: 'Пользователь' } }
+          });
+          if (signUpError) alert('Ошибка входа: ' + error.message);
+      }
+      setIsLoginLoading(false);
+  };
+
+  const fetchData = async () => {
+    if (!session?.user?.id) return;
+    
+    const { data: tasksData } = await supabase.from('tasks').select('*').eq('user_id', session.user.id).order('id', { ascending: false });
+    if (tasksData) setTasks(tasksData);
+
+    const { data: habitsData } = await supabase.from('habits').select('*').eq('user_id', session.user.id).order('id');
+    if (habitsData) setHabits(habitsData);
+
+    const { data: eventsData } = await supabase.from('events').select('*').eq('user_id', session.user.id).order('date').order('time');
+    if (eventsData) setEvents(eventsData);
+    
+    const { data: goalsData } = await supabase.from('main_goals').select('*').eq('user_id', session.user.id).order('id');
+    if (goalsData) setMainGoals(goalsData);
+  };
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalType, setModalType] = useState<'task' | 'habit' | 'goal' | 'event' | 'task-detail'>('task');
+  const [modalType, setModalType] = useState<'task' | 'habit' | 'goal' | 'event' | 'task-detail' | 'profile'>('task');
   const [newItemTitle, setNewItemTitle] = useState('');
   const [newItemDescription, setNewItemDescription] = useState('');
   const [newItemTime, setNewItemTime] = useState('');
   const [newItemDuration, setNewItemDuration] = useState(30);
 
-  const toggleTask = (e: React.MouseEvent, id: string) => {
+  const toggleTask = async (e: React.MouseEvent, id: number) => {
     e.stopPropagation();
-    setTasks(tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
+    const task = tasks.find(t => t.id === id);
+    if (!task) return;
+    
+    const { error } = await supabase.from('tasks').update({ completed: !task.completed }).eq('id', id);
+    if (!error) {
+        setTasks(tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
+    }
   };
 
   const openTaskDetail = (task: Task) => {
@@ -124,53 +170,87 @@ function App() {
     setIsModalOpen(true);
   };
 
-  const updateTask = () => {
+  const updateTask = async () => {
     if (!selectedTask) return;
-    setTasks(tasks.map(t => t.id === selectedTask.id ? { ...t, title: newItemTitle, description: newItemDescription } : t));
-    setIsModalOpen(false);
-  };
-
-  const deleteTask = (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
-    setTasks(tasks.filter(t => t.id !== id));
-  };
-
-  const toggleHabit = (id: string) => {
-    const todayStr = format(new Date(), 'yyyy-MM-dd');
-    setHabits(habits.map(h => {
-      if (h.id === id) {
-        const isCompletedToday = h.history.includes(todayStr);
-        let newHistory = isCompletedToday 
-          ? h.history.filter(d => d !== todayStr)
-          : [...h.history, todayStr];
-        
-        let newStreak = h.streak;
-        if (!isCompletedToday) {
-           newStreak += 1;
-        } else {
-           newStreak = Math.max(0, newStreak - 1);
-        }
-
-        return { ...h, history: newHistory, streak: newStreak };
-      }
-      return h;
-    }));
-  };
-
-  const deleteHabit = (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
-    setHabits(habits.filter(h => h.id !== id));
-  };
-
-  const deleteEvent = (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
-    if (window.confirm('Удалить событие?')) {
-        setEvents(events.filter(ev => ev.id !== id));
+    const { error } = await supabase.from('tasks').update({ title: newItemTitle, description: newItemDescription }).eq('id', selectedTask.id);
+    if (!error) {
+        setTasks(tasks.map(t => t.id === selectedTask.id ? { ...t, title: newItemTitle, description: newItemDescription } : t));
+        setIsModalOpen(false);
     }
   };
 
-  const toggleMainGoal = (id: string) => {
-    setMainGoals(mainGoals.map(g => g.id === id ? { ...g, completed: !g.completed } : g));
+  const deleteTask = async (e: React.MouseEvent, id: number) => {
+    e.stopPropagation();
+    const { error } = await supabase.from('tasks').delete().eq('id', id);
+    if (!error) {
+        setTasks(tasks.filter(t => t.id !== id));
+    }
+  };
+
+  const toggleHabit = async (id: number) => {
+    const todayStr = format(new Date(), 'yyyy-MM-dd');
+    const habit = habits.find(h => h.id === id);
+    if (!habit) return;
+
+    const isCompletedToday = habit.history.includes(todayStr);
+    let newHistory = isCompletedToday 
+      ? habit.history.filter(d => d !== todayStr)
+      : [...habit.history, todayStr];
+    
+    let newStreak = habit.streak;
+    if (!isCompletedToday) {
+       newStreak += 1;
+    } else {
+       newStreak = Math.max(0, newStreak - 1);
+    }
+
+    const { error } = await supabase.from('habits').update({ history: newHistory, streak: newStreak }).eq('id', id);
+    if (!error) {
+        setHabits(habits.map(h => h.id === id ? { ...h, history: newHistory, streak: newStreak } : h));
+    }
+  };
+
+  const deleteHabit = async (e: React.MouseEvent, id: number) => {
+    e.stopPropagation();
+    const { error } = await supabase.from('habits').delete().eq('id', id);
+    if (!error) {
+        setHabits(habits.filter(h => h.id !== id));
+    }
+  };
+
+  const deleteEvent = async (e: React.MouseEvent, id: number) => {
+    e.stopPropagation();
+    if (window.confirm('Удалить событие?')) {
+        const { error } = await supabase.from('events').delete().eq('id', id);
+        if (!error) {
+            setEvents(events.filter(ev => ev.id !== id));
+        }
+    }
+  };
+
+  const toggleMainGoal = async (id: number) => {
+    const goal = mainGoals.find(g => g.id === id);
+    if (!goal) return;
+    
+    const { error } = await supabase.from('main_goals').update({ completed: !goal.completed }).eq('id', id);
+    if (!error) {
+        setMainGoals(mainGoals.map(g => g.id === id ? { ...g, completed: !g.completed } : g));
+    }
+  };
+
+  const saveMainGoal = async (goal: MainGoal) => {
+      await supabase.from('main_goals').update({ title: goal.title, notes: goal.notes }).eq('id', goal.id);
+  };
+  
+  const addMainGoal = async () => {
+      const newGoal = { title: '', notes: '', completed: false, user_id: session.user.id };
+      const { data, error } = await supabase.from('main_goals').insert([newGoal]).select();
+      if (!error && data) setMainGoals([...mainGoals, data[0]]);
+  };
+  
+  const deleteMainGoal = async (id: number) => {
+      const { error } = await supabase.from('main_goals').delete().eq('id', id);
+      if (!error) setMainGoals(mainGoals.filter(g => g.id !== id));
   };
 
   const openModal = (type: 'task' | 'habit' | 'goal' | 'event', dateStr?: string, timeStr?: string) => {
@@ -192,7 +272,7 @@ function App() {
     setIsModalOpen(true);
   };
 
-  const handleAddItem = (e?: React.FormEvent) => {
+  const handleAddItem = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!newItemTitle.trim() && modalType !== 'task-detail') return;
     
@@ -202,33 +282,40 @@ function App() {
     }
 
     if (modalType === 'task') {
-      const newTask: Task = {
-        id: Date.now().toString(),
+      const newTask = {
         title: newItemTitle,
         description: newItemDescription,
-        completed: false
+        completed: false,
+        user_id: session.user.id
       };
-      setTasks([newTask, ...tasks]);
+      const { data, error } = await supabase.from('tasks').insert([newTask]).select();
+      if (!error && data) setTasks([data[0], ...tasks]);
+
     } else if (modalType === 'habit') {
-      const newHabit: Habit = {
-        id: Date.now().toString(),
+      const newHabit = {
         title: newItemTitle,
         streak: 0,
-        history: []
+        history: [],
+        user_id: session.user.id
       };
-      setHabits([...habits, newHabit]);
+      const { data, error } = await supabase.from('habits').insert([newHabit]).select();
+      if (!error && data) setHabits([...habits, data[0]]);
+
     } else if (modalType === 'goal') {
        // Handled in view
     } else if (modalType === 'event') {
-      const newEvent: Event = {
-        id: Date.now().toString(),
+      const newEvent = {
         title: newItemTitle,
         date: selectedDateForModal,
         time: newItemTime || '00:00',
         duration: newItemDuration,
-        type: 'work'
+        type: 'work',
+        user_id: session.user.id
       };
-      setEvents([...events, newEvent].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)));
+      const { data, error } = await supabase.from('events').insert([newEvent]).select();
+      if (!error && data) {
+          setEvents([...events, data[0]].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)));
+      }
     }
     
     setNewItemTitle('');
@@ -237,10 +324,62 @@ function App() {
     setIsModalOpen(false);
   };
 
+  const handleAvatarClick = () => {
+      setModalType('profile');
+      setIsModalOpen(true);
+  };
+
   const today = format(new Date(), 'd MMMM, EEEE', { locale: ru });
   const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
   const weekDays = eachDayOfInterval({ start: weekStart, end: endOfWeek(weekStart, { weekStartsOn: 1 }) });
   const hours = Array.from({ length: 24 }, (_, i) => i);
+
+  if (!session) {
+    return (
+      <div className="min-h-screen bg-[#0f0f11] flex items-center justify-center p-4 relative overflow-hidden font-sans">
+        <div className="fixed top-0 left-0 w-full h-full overflow-hidden pointer-events-none z-0">
+            <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-purple-900/20 rounded-full blur-[120px] animate-pulse" />
+            <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-900/10 rounded-full blur-[120px] animate-pulse delay-1000" />
+        </div>
+        
+        <div className="bg-[#27272a] p-8 rounded-3xl w-full max-w-md border border-white/10 shadow-2xl relative z-10 text-center animate-fade-in-up">
+          <div className="w-20 h-20 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl mx-auto mb-6 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+            <CheckCircle2 className="w-10 h-10 text-white" />
+          </div>
+          <h1 className="text-3xl font-bold text-white mb-2">Todayly</h1>
+          <p className="text-zinc-400 mb-8">Твой фокус. Твои цели. Твой день.</p>
+          
+          <form onSubmit={handleEmailLogin} className="space-y-4">
+            <input 
+                type="email" 
+                placeholder="Email"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                className="w-full bg-[#18181b] text-white p-4 rounded-xl border border-white/10 focus:border-blue-500 outline-none placeholder:text-zinc-500"
+            />
+            <input 
+                type="password" 
+                placeholder="Пароль"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                className="w-full bg-[#18181b] text-white p-4 rounded-xl border border-white/10 focus:border-blue-500 outline-none placeholder:text-zinc-500"
+            />
+            <button
+                type="submit"
+                disabled={isLoginLoading}
+                className="w-full bg-[#24A1DE] hover:bg-[#208lb4] text-white font-semibold py-4 px-6 rounded-xl transition-all hover:scale-[1.02] flex items-center justify-center gap-3 shadow-lg shadow-blue-500/20 disabled:opacity-50"
+            >
+                {isLoginLoading ? 'Вход...' : 'Войти'}
+            </button>
+            <p className="text-xs text-zinc-500 mt-4">
+                В Telegram вход произойдет автоматически.
+                <br/>Чтобы войти с данными из Telegram, нажмите на аватарку в приложении и скопируйте Email/Пароль.
+            </p>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#0f0f11] text-foreground selection:bg-primary selection:text-white relative overflow-hidden font-sans">
@@ -262,11 +401,64 @@ function App() {
                 {modalType === 'task-detail' && 'Редактировать задачу'}
                 {modalType === 'habit' && 'Новая привычка'}
                 {modalType === 'event' && 'Событие'}
+                {modalType === 'profile' && 'Ваш Профиль'}
               </h3>
               <button onClick={() => setIsModalOpen(false)} className="text-zinc-400 hover:text-white">
                 <X className="w-6 h-6" />
               </button>
             </div>
+            
+            {modalType === 'profile' ? (
+                <div className="text-zinc-300 space-y-4">
+                    <div className="flex items-center gap-4 mb-6">
+                        <img 
+                            src={session?.user?.user_metadata?.avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${session?.user?.email}&backgroundColor=b6e3f4`}
+                            alt="Avatar" 
+                            className="w-16 h-16 rounded-full bg-zinc-800"
+                        />
+                        <div>
+                            <h4 className="text-white font-bold text-lg">{session?.user?.user_metadata?.full_name || 'Пользователь'}</h4>
+                            <p className="text-sm text-zinc-500">ID: {session?.user?.user_metadata?.telegram_id || 'Web User'}</p>
+                        </div>
+                    </div>
+                    
+                    <div className="bg-[#18181b] p-4 rounded-xl border border-white/10">
+                        <h5 className="text-white font-medium mb-2 flex items-center gap-2">
+                            <CheckCircle2 className="w-4 h-4 text-green-500" />
+                            Доступ через браузер
+                        </h5>
+                        <p className="text-xs text-zinc-400 mb-4">
+                            Чтобы открыть этот аккаунт на компьютере, используйте данные ниже:
+                        </p>
+                        
+                        <div className="space-y-3">
+                            <div>
+                                <label className="text-[10px] uppercase tracking-wider text-zinc-500 font-bold">Email (Логин)</label>
+                                <div className="flex items-center gap-2 bg-black/30 p-2 rounded text-sm font-mono text-blue-400">
+                                    <span className="truncate">{session?.user?.email}</span>
+                                </div>
+                            </div>
+                            {session?.user?.email?.startsWith('tg_') && (
+                                <div>
+                                    <label className="text-[10px] uppercase tracking-wider text-zinc-500 font-bold">Пароль</label>
+                                    <div className="flex items-center gap-2 bg-black/30 p-2 rounded text-sm font-mono text-blue-400">
+                                        <span className="truncate">tg_pass_{session?.user?.user_metadata?.telegram_id}_secret_key</span>
+                                    </div>
+                                    <p className="text-[10px] text-zinc-600 mt-1">Пароль генерируется автоматически для Telegram-аккаунта.</p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    <button 
+                        onClick={() => supabase.auth.signOut()}
+                        className="w-full py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white transition-all flex items-center justify-center gap-2 mt-4"
+                    >
+                        <LogOut className="w-4 h-4" />
+                        Выйти из аккаунта
+                    </button>
+                </div>
+            ) : (
             <form onSubmit={handleAddItem}>
               <input 
                 autoFocus
@@ -334,35 +526,80 @@ function App() {
                 </button>
               </div>
             </form>
+            )}
           </div>
         </div>
       )}
 
       {/* === DASHBOARD VIEW === */}
       {activeView === 'dashboard' && (
-        <div className="relative z-10 p-4 md:p-10 pb-24 md:pb-10">
+        <div className="relative z-10 p-3 md:p-10 pb-24 md:pb-10">
           {/* Header */}
-          <header className="mb-6 md:mb-10 flex items-end justify-between max-w-5xl mx-auto animate-fade-in-down">
+          <header className="mb-4 md:mb-10 flex items-end justify-between max-w-5xl mx-auto animate-fade-in-down relative z-50">
             <div>
               <p className="text-zinc-400 text-xs md:text-sm font-medium uppercase tracking-widest mb-1">{today}</p>
-              <h1 className="text-3xl md:text-5xl font-bold tracking-tight text-white">Добрый вечер,<br/><span className="text-blue-500">Алекс</span></h1>
+              <h1 className="text-2xl md:text-5xl font-bold tracking-tight text-white">Добрый вечер,<br/><span className="text-blue-500">{session?.user?.user_metadata?.full_name || 'Друг'}</span></h1>
+              
+              {/* DEBUG INFO FOR SYNC ISSUES */}
+              <div className="mt-2 p-2 bg-red-500/10 border border-red-500/20 rounded text-[10px] text-zinc-400 font-mono">
+                  <p>Ver: {new Date().toLocaleTimeString()}</p>
+                  <p>Supabase Email: {session?.user?.email}</p>
+                  <p>Telegram ID (Auth): {session?.user?.user_metadata?.telegram_id || 'Нет'}</p>
+                  <p>WebApp User: {telegramUser ? telegramUser.id : 'Не определен'}</p>
+              </div>
             </div>
-            <button className="w-10 h-10 md:w-12 md:h-12 rounded-full overflow-hidden border-2 border-zinc-700 hover:border-blue-500 transition-all duration-300 shadow-lg shadow-blue-500/10">
-              <img 
-                src="https://api.dicebear.com/7.x/avataaars/svg?seed=Alex&backgroundColor=b6e3f4" 
-                alt="Avatar" 
-                className="w-full h-full object-cover"
-              />
-            </button>
+            <div className="flex items-center gap-4">
+              <button 
+                onClick={() => supabase.auth.signOut()}
+                className="hidden md:flex w-10 h-10 md:w-12 md:h-12 rounded-full bg-zinc-800 items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-700 transition-all"
+                title="Выйти"
+              >
+                <LogOut className="w-5 h-5 md:w-6 md:h-6" />
+              </button>
+              <button 
+                onClick={() => {
+                    console.log('Opening profile...');
+                    setModalType('profile');
+                    setIsModalOpen(true);
+                }}
+                className="w-10 h-10 md:w-12 md:h-12 rounded-full overflow-hidden border-2 border-zinc-700 hover:border-blue-500 transition-all duration-300 shadow-lg shadow-blue-500/10 active:scale-90"
+              >
+                <img 
+                  src={session?.user?.user_metadata?.avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${session?.user?.email || 'User'}&backgroundColor=b6e3f4`}
+                  alt="Avatar" 
+                  className="w-full h-full object-cover"
+                />
+              </button>
+            </div>
           </header>
 
+          {/* Sync Helper for Telegram Users */}
+          {session?.user?.email?.startsWith('tg_') && (
+              <div className="mb-8 p-4 bg-blue-500/10 border border-blue-500/20 rounded-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                  <div>
+                      <h4 className="text-blue-400 font-bold text-sm mb-1">Синхронизация устройств</h4>
+                      <p className="text-zinc-400 text-xs">
+                          Ваш логин для других устройств: <span className="text-white font-mono bg-black/20 px-1 rounded select-all">{session.user.email}</span>
+                          <br/>
+                          Пароль: <span className="text-white font-mono bg-black/20 px-1 rounded select-all">tg_pass_{session.user.user_metadata?.telegram_id}_secret_key</span>
+                      </p>
+                  </div>
+                  <button 
+                    onClick={() => { setModalType('profile'); setIsModalOpen(true); }}
+                    className="text-xs bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 px-3 py-2 rounded-lg transition-colors"
+                  >
+                      Открыть профиль
+                  </button>
+              </div>
+          )}
+
           {/* Main Grid */}
-          <main className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 max-w-5xl mx-auto">
+          <main className="grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 max-w-5xl mx-auto">
             
             {/* FOCUS TILE */}
             <div 
               onClick={() => openModal('goal')}
-              className="cursor-pointer col-span-1 md:col-span-12 bg-gradient-to-br from-indigo-600 to-violet-700 text-white p-6 md:p-8 rounded-3xl md:rounded-[2rem] shadow-2xl relative overflow-hidden group hover:scale-[1.01] transition-all duration-300 ring-1 ring-white/10"
+              className="cursor-pointer col-span-1 md:col-span-12 bg-gradient-to-br from-indigo-600 to-violet-700 text-white p-5 md:p-8 rounded-3xl md:rounded-[2rem] shadow-2xl relative overflow-hidden group hover:scale-[1.01] transition-all duration-300 ring-1 ring-white/10"
             >
               <div className="relative z-10">
                   <div className="flex items-center gap-2 mb-4 md:mb-6 opacity-90">
@@ -401,9 +638,9 @@ function App() {
             </div>
 
             {/* TASKS TILE */}
-            <div className="col-span-1 md:col-span-7 bg-[#5b5b61] hover:bg-[#6b6b71] p-6 md:p-8 rounded-3xl md:rounded-[2rem] border border-white/5 shadow-xl transition-all duration-300">
-              <div className="flex items-center justify-between mb-6 md:mb-8">
-                <h3 className="text-xl md:text-2xl font-bold text-white flex items-center gap-3">
+            <div className="col-span-1 md:col-span-7 bg-[#5b5b61] hover:bg-[#6b6b71] p-5 md:p-8 rounded-3xl md:rounded-[2rem] border border-white/5 shadow-xl transition-all duration-300">
+              <div className="flex items-center justify-between mb-4 md:mb-8">
+                <h3 className="text-lg md:text-2xl font-bold text-white flex items-center gap-3">
                   Задачи
                   <span className="text-xs md:text-sm font-normal text-white/70 bg-white/10 px-2 md:px-3 py-0.5 md:py-1 rounded-full border border-white/5">{tasks.filter(t => !t.completed).length}</span>
                 </h3>
@@ -443,10 +680,10 @@ function App() {
             </div>
 
             {/* RIGHT COLUMN */}
-            <div className="col-span-1 md:col-span-5 flex flex-col gap-4 md:gap-6">
+            <div className="col-span-1 md:col-span-5 flex flex-col gap-3 md:gap-6">
               
               {/* HABITS TILE */}
-              <div className="bg-[#5b5b61] hover:bg-[#6b6b71] p-6 md:p-8 rounded-3xl md:rounded-[2rem] border border-white/5 shadow-xl flex-1 transition-all duration-300">
+              <div className="bg-[#5b5b61] hover:bg-[#6b6b71] p-5 md:p-8 rounded-3xl md:rounded-[2rem] border border-white/5 shadow-xl flex-1 transition-all duration-300">
                 <div className="flex items-center justify-between mb-4 md:mb-6">
                   <h3 className="text-lg md:text-xl font-bold text-white">Привычки</h3>
                   <button 
@@ -491,13 +728,13 @@ function App() {
               {/* EVENTS MINI TILE (Top 3) */}
               <div 
                 onClick={() => openModal('event')}
-                className="cursor-pointer bg-[#5b5b61] p-6 rounded-[2rem] border border-white/5 relative overflow-hidden shadow-lg group hover:ring-1 hover:ring-blue-500/30 transition-all min-h-[160px]"
+                className="cursor-pointer bg-[#5b5b61] p-5 md:p-6 rounded-[2rem] border border-white/5 relative overflow-hidden shadow-lg group hover:ring-1 hover:ring-blue-500/30 transition-all min-h-[140px] md:min-h-[160px]"
               >
                  <div className="absolute top-0 right-0 w-20 h-20 bg-blue-500 blur-[60px] opacity-20 group-hover:opacity-30 transition-opacity" />
                  <div className="relative z-10">
-                    <div className="flex items-center gap-2 mb-4">
+                    <div className="flex items-center gap-2 mb-3 md:mb-4">
                        <CalendarIcon className="w-4 h-4 text-blue-400" />
-                       <span className="text-xs font-bold uppercase text-zinc-300 tracking-widest">Ближайшие события</span>
+                       <span className="text-[10px] md:text-xs font-bold uppercase text-zinc-300 tracking-widest">Ближайшие события</span>
                     </div>
                     
                     <div className="space-y-3">
@@ -563,6 +800,7 @@ function App() {
                                   type="text" 
                                   value={goal.title} 
                                   onChange={(e) => setMainGoals(mainGoals.map(g => g.id === goal.id ? { ...g, title: e.target.value } : g))} 
+                                  onBlur={() => saveMainGoal(goal)}
                                   placeholder={`Цель #${index + 1}`} 
                                   className="flex-1 bg-transparent text-2xl md:text-3xl font-bold text-white placeholder:text-zinc-600 outline-none border-b border-white/10 pb-2 focus:border-indigo-500 transition-colors"
                               />
@@ -576,12 +814,13 @@ function App() {
                           <textarea 
                               value={goal.notes} 
                               onChange={(e) => setMainGoals(mainGoals.map(g => g.id === goal.id ? { ...g, notes: e.target.value } : g))} 
+                              onBlur={() => saveMainGoal(goal)}
                               placeholder="Заметки и прогресс..." 
                               className="w-full h-32 bg-[#18181b] text-zinc-200 p-4 rounded-2xl border border-white/5 focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 outline-none resize-none text-base transition-all"
                           ></textarea>
                           {mainGoals.length > 1 && (
                               <button 
-                                  onClick={() => setMainGoals(mainGoals.filter(g => g.id !== goal.id))}
+                                  onClick={() => deleteMainGoal(goal.id)}
                                   className="absolute -right-10 top-2 text-zinc-600 hover:text-red-500 transition-colors"
                               >
                                   <Trash2 className="w-5 h-5" />
@@ -592,7 +831,7 @@ function App() {
                    
                    {mainGoals.length < 3 && (
                        <button 
-                          onClick={() => setMainGoals([...mainGoals, { id: Date.now().toString(), title: '', notes: '', completed: false }])}
+                          onClick={addMainGoal}
                           className="w-full py-4 rounded-2xl border border-dashed border-white/20 text-zinc-400 hover:text-white hover:border-white/40 transition-all flex items-center justify-center gap-2"
                        >
                            <Plus className="w-5 h-5" />
