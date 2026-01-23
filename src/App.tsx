@@ -60,7 +60,7 @@ function App() {
             const password = `tg_pass_${user.id}_secret_key`;
 
             // Пробуем войти
-            const { data, error } = await supabase.auth.signInWithPassword({
+            const { error } = await supabase.auth.signInWithPassword({
                 email,
                 password
             });
@@ -322,11 +322,6 @@ function App() {
     setNewItemDescription('');
     setNewItemTime('');
     setIsModalOpen(false);
-  };
-
-  const handleAvatarClick = () => {
-      setModalType('profile');
-      setIsModalOpen(true);
   };
 
   const today = format(new Date(), 'd MMMM, EEEE', { locale: ru });
