@@ -3,15 +3,91 @@
 @tailwind utilities;
 
 @layer base {
-  body {
-    @apply bg-background text-foreground antialiased;
+  :root {
+    --background: 222 47% 7%;
+    --foreground: 190 40% 96%;
+    --card: 224 44% 10%;
+    --card-foreground: 190 40% 96%;
+    --popover: 224 44% 10%;
+    --popover-foreground: 190 40% 96%;
+    --primary: 185 100% 50%;
+    --primary-foreground: 222 47% 7%;
+    --secondary: 225 40% 16%;
+    --secondary-foreground: 190 40% 96%;
+    --muted: 225 30% 18%;
+    --muted-foreground: 220 20% 62%;
+    --accent: 300 100% 50%;
+    --accent-foreground: 190 40% 96%;
+    --destructive: 350 100% 60%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 222 35% 20%;
+    --input: 222 35% 22%;
+    --ring: 185 100% 50%;
+    --radius: 0.75rem;
+
+    --neon-cyan: #00f3ff;
+    --neon-magenta: #ff00ff;
+    --neon-purple: #bd00ff;
+    --neon-green: #39ff14;
+    --bg-deep: #0a0f1c;
   }
 }
 
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    background-color: var(--bg-deep);
+    color: hsl(var(--foreground));
+    font-family: 'Segoe UI', 'Roboto', system-ui, sans-serif;
+    min-height: 100dvh;
+  }
 }
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+
+@layer utilities {
+  .neon-border-cyan {
+    border: 1px solid rgba(0, 243, 255, 0.55);
+    box-shadow: 0 0 12px rgba(0, 243, 255, 0.35), inset 0 0 8px rgba(0, 243, 255, 0.08);
+  }
+  .neon-border-magenta {
+    border: 1px solid rgba(255, 0, 255, 0.55);
+    box-shadow: 0 0 12px rgba(255, 0, 255, 0.35), inset 0 0 8px rgba(255, 0, 255, 0.08);
+  }
+  .neon-border-purple {
+    border: 1px solid rgba(189, 0, 255, 0.55);
+    box-shadow: 0 0 12px rgba(189, 0, 255, 0.35), inset 0 0 8px rgba(189, 0, 255, 0.08);
+  }
+  .neon-text-cyan {
+    color: var(--neon-cyan);
+    text-shadow: 0 0 10px rgba(0, 243, 255, 0.6);
+  }
+  .neon-text-magenta {
+    color: var(--neon-magenta);
+    text-shadow: 0 0 10px rgba(255, 0, 255, 0.6);
+  }
+  .synth-gradient-text {
+    background: linear-gradient(90deg, var(--neon-cyan), var(--neon-purple), var(--neon-magenta));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .glass-panel {
+    background: rgba(13, 20, 38, 0.72);
+    backdrop-filter: blur(12px);
+  }
+  .synth-grid-bg {
+    background-image:
+      radial-gradient(ellipse at bottom, rgba(189, 0, 255, 0.12), transparent 60%),
+      linear-gradient(rgba(0, 243, 255, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 243, 255, 0.05) 1px, transparent 1px);
+    background-size: 100% 100%, 32px 32px, 32px 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
